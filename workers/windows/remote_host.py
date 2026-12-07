@@ -202,7 +202,7 @@ class RemoteHost:
                         _,kind,value=event
                         if kind=="error":raise RuntimeError(value)
                         if kind=="text":parts.append(value)
-                chat.run(session[1],messages,Stream())
+                chat.run(session[1],messages,Stream(),remote=True)
                 result="".join(parts)
                 if not result and not self.cancelled.is_set():
                     raise ValueError("모델이 빈 응답을 보냈어요.")

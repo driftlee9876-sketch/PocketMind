@@ -22,15 +22,31 @@ class Completion:
             except OSError:
                 pass
 
-    def run(self, token, messages, events):
+    def run(self, token, messages, events, *, remote=False):
         try:
             if self.cancelled.is_set():
                 return
-            body = json.dumps({"model":"pocketmind-wired","messages":messages,"stream":True})
-            self.http.request("POST","/v1/chat/completions",body,
-                              {"Content-Type":"application/json","Authorization":"Bearer "+token})
-            response = self.http.getresponse()
-            if response.status != 200:
+            messages = list(messages)
+            while True:
+                payload = {"model":"pocketmind-wired","messages":messages,"stream":True}
+                if remote:
+                    payload["max_tokens"] = 1024
+                self.http.request("POST","/v1/chat/completions",json.dumps(payload),
+                                  {"Content-Type":"application/json","Authorization":"Bearer "+token})
+                response = self.http.getresponse()
+                if response.status == 200:
+                    break
+                detail = response.read(32000).decode("utf-8",errors="replace")
+                overflow = any(term in detail.lower() for term in
+                               ("context", "n_ctx", "too many tokens", "prompt is too long"))
+                if remote and response.status in (400,413) and overflow and len(messages)>2:
+                    self.http.close()
+                    if self.cancelled.is_set():
+                        return
+                    messages = messages[2:]
+                    continue
+                if overflow:
+                    raise ValueError("마지막 명령이 모델의 문맥 길이를 넘었어요. 명령을 줄여 주세요.")
                 raise ValueError(f"모델 응답 오류 (HTTP {response.status})")
             for raw in response:
                 if self.cancelled.is_set():
