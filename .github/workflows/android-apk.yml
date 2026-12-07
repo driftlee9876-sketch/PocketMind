@@ -7,10 +7,14 @@ on:
         description: Sign with the production keystore
         default: false
         type: boolean
+  pull_request:
+    branches: [ feat/pocketmind-internet-gpu ]
+    paths: ['workers/android-gpu/**', 'android/**', 'src/**', '.github/workflows/android-apk.yml']
   push:
     branches:
       - feat/pocketmind-foundation
       - feat/pocketmind-chat-upgrade
+      - feat/pocketmind-internet-gpu
 
 jobs:
   build-android:
@@ -43,12 +47,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/build/wired
-          key: android-usb-gpu-a8f8294c45-${{ hashFiles('workers/android-gpu/*', '.github/workflows/android-apk.yml') }}
+          key: android-usb-gpu-6606b17dd3-${{ hashFiles('workers/android-gpu/*', '.github/workflows/android-apk.yml') }}
       - uses: actions/checkout@v4
         if: steps.gpu-cache.outputs.cache-hit != 'true'
         with:
           repository: ggml-org/llama.cpp
-          ref: a8f8294c45076538f4509754e4c79fc51a1a486b
+          ref: 6606b17dd38199a6320ea788536ab14007ebe60c
           path: build/pocketmind-llama
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -65,15 +69,18 @@ jobs:
           ref: fb1379425b16e58dcbdda7be0f8604a7f5cdce78
           path: build/pocketmind-spirv
           persist-credentials: false
+      - name: Install pinned NDK for Android native builds
+        run: |
+          if [ ! -x "$ANDROID_HOME/ndk/27.1.12297006/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang" ]; then
+            sdk_manager=$(find "$ANDROID_HOME" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)
+            "$sdk_manager" "ndk;27.1.12297006"
+          fi
+
       - name: Build Vulkan GPU peer for trusted USB connections
         if: steps.gpu-cache.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y glslc ninja-build
-          if [ ! -d "$ANDROID_HOME/ndk/27.1.12297006" ]; then
-            sdk_manager=$(find "$ANDROID_HOME" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)
-            "$sdk_manager" "ndk;27.1.12297006"
-          fi
           ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.1.12297006" bash workers/android-gpu/build.sh
 
       - uses: actions/setup-go@v5
@@ -193,7 +200,9 @@ jobs:
           import tempfile
           android_libraries = {'libc.so', 'libm.so', 'libdl.so', 'libvulkan.so', 'liblog.so', 'libandroid.so', 'libz.so'}
           with ZipFile('android/app/build/outputs/apk/release/app-release.apk') as apk:
-              assert apk.getinfo('lib/arm64-v8a/libpmwifi.so').file_size > 0
+              for lib in ['libpmwifi.so', 'libonnxruntime.so', 'libonnxruntimejsi.so']:
+                  assert apk.getinfo('lib/arm64-v8a/' + lib).file_size > 0
+              assert any('whisper' in f and f.startswith('lib/arm64-v8a/') for f in apk.namelist())
               for binary in ['libpocketmind_usb_gpu.so', 'libpocketmind_tablet_host.so']:
                   with apk.open('lib/arm64-v8a/' + binary) as peer:
                       contents = peer.read()

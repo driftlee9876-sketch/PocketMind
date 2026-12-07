@@ -1,14 +1,19 @@
 name: Build PocketMind iOS with Metal GPU peer
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [ feat/pocketmind-internet-gpu ]
+    paths: ['workers/ios-gpu/**', 'ios/**', 'src/**', '.github/workflows/ios-wired.yml']
   push:
-    branches: [ feat/pocketmind-foundation, feat/iphone-windows-gpu-host ]
-    paths: [ 'ios/**', 'workers/ios-gpu/**', 'workers/wifi/**', '.github/workflows/ios-wired.yml', 'App.tsx', 'src/**' ]
+    branches: [ feat/pocketmind-foundation, feat/iphone-windows-gpu-host, feat/pocketmind-internet-gpu ]
+    paths: [ 'ios/**', 'workers/ios-gpu/**', 'workers/wifi/**', '.github/workflows/ios-wired.yml', 'App.tsx', 'src/**', 'package*.json', 'scripts/prepare-mobile-media.cjs' ]
 permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-26
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
@@ -26,12 +31,12 @@ jobs:
           path: |
             ios/WiredGPU/PocketMindMetalPeer.xcframework
             ios/WiredGPU/LLAMA-LICENSE.txt
-          key: ios-metal-a8f8294c45-${{ hashFiles('workers/ios-gpu/*', '.github/workflows/ios-wired.yml') }}
+          key: ios-metal-6606b17dd3-${{ hashFiles('workers/ios-gpu/*', '.github/workflows/ios-wired.yml') }}
       - uses: actions/checkout@v4
         if: steps.metal.outputs.cache-hit != 'true'
         with:
           repository: ggml-org/llama.cpp
-          ref: a8f8294c45076538f4509754e4c79fc51a1a486b
+          ref: 6606b17dd38199a6320ea788536ab14007ebe60c
           path: build/pocketmind-llama-ios
           persist-credentials: false
       - name: Build foreground Metal peer
