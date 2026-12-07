@@ -1,4 +1,6 @@
 """Download selected model weights. Media inference uses bundled local executables."""
+import contextlib
+import re
 import time
 import wave
 from array import array
@@ -37,7 +39,7 @@ def download(base, model, cancelled, status):
                     continue
         if shutil.disk_usage(directory).free<f["bytes"]+32_000_000:
             raise ValueError("저장 공간이 부족해요.")
-        url=model["source"]+"/resolve/"+model["revision"]+"/"+f["remote"]
+        url=f.get("url") or model["source"]+"/resolve/"+model["revision"]+"/"+f["remote"]
         tmp=path.with_suffix(".part")
         try:
             digest=hashlib.sha256()
@@ -104,11 +106,32 @@ def speak(text):
     return p
 
 
-def open_media(parent,bundle,base,kind,on_image,on_voice):
+def image_devices(listing, bridges):
+    devices = {}
+    for line in listing.splitlines():
+        name, separator, description = line.strip().partition("\t")
+        if separator:
+            devices[name] = description.strip()
+    local = next((name for name in devices if re.fullmatch(r"Vulkan\d+", name, re.I)), None)
+    remote = {description: name for name, description in devices.items() if re.fullmatch(r"RPC\d+", name)}
+    if not local or not all(address in remote for address in bridges):
+        raise ValueError("선택한 GPU를 모두 찾지 못했어요. 양쪽 기기의 GPU 제공 상태를 확인하세요.")
+    # The same ordered bridges are registered by the renderer and the probe.
+    # Pin each pipeline stage explicitly so that every selected device does work.
+    assignments = ["diffusion=" + local, "te=" + remote[bridges[0]]]
+    assignments.append("vae=" + (remote[bridges[1]] if len(bridges) == 2 else local))
+    return ",".join(assignments)
+
+
+def open_media(parent,bundle,base,kind,on_image,on_voice,image_group=None):
     import tkinter as tk
     from tkinter import messagebox, ttk
     runtime=Path(bundle)/"media"
     models=[m for m in json.loads((runtime/"catalog.json").read_text(encoding="utf-8")) if m["kind"]==kind]
+    if kind == "image":
+        models.append(json.loads((runtime / "qwen-image.json").read_text(encoding="utf-8")))
+    if image_group is not None:
+        models = [m for m in models if m["id"] == "qwen-image-21-omni"]
     window=tk.Toplevel(parent)
     window.title("이미지 만들기" if kind=="image" else "음성 대화")
     window.transient(parent)
@@ -201,21 +224,37 @@ def open_media(parent,bundle,base,kind,on_image,on_voice):
             out.parent.mkdir(parents=True,exist_ok=True)
             def draw():
                 nonlocal child
-                child=subprocess.Popen([str(runtime/"node.exe"),str(runtime/"render.cjs")],cwd=runtime,
-                    stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",creationflags=FLAGS)
-                try:
-                    if cancelled.is_set(): child.terminate();return
-                    json.dump(dict(dir=str(directory),mode=model["id"],prompt=text,out=str(out)),child.stdin)
-                    child.stdin.close()
-                    last=""
-                    for line in child.stdout:
-                        last=line.strip()
-                        events.put(("status",last))
-                    if child.wait(): raise ValueError(last or "이미지 생성 실패")
-                    if not cancelled.is_set(): events.put(("image",(text,out)))
-                finally:
-                    if child.poll() is None:child.terminate()
-                    if cancelled.is_set():out.unlink(missing_ok=True)
+                omni = model["id"] == "qwen-image-21-omni"
+                args = ([str(runtime / "sd" / "sd-cli.exe"), "--diffusion-model", str(directory / "diffusion.safetensors"),
+                         "--llm", str(directory / "encoder.gguf"), "--vae", str(directory / "vae.safetensors"),
+                         "-p", text, "-n", " ", "--steps", "35", "--cfg-scale", "5", "--sampling-method", "euler",
+                         "--offload-to-cpu", "-W", "768", "-H", "768", "-o", str(out)]
+                        if omni else [str(runtime/"node.exe"),str(runtime/"render.cjs")])
+                with image_group() if image_group else contextlib.nullcontext([]) as bridges:
+                    if bridges:
+                        rpc_args = ["--rpc-servers", ",".join(bridges)]
+                        probe = subprocess.run([args[0], *rpc_args, "--list-devices"], capture_output=True,
+                                               text=True, encoding="utf-8", errors="replace", timeout=90,
+                                               check=True, creationflags=FLAGS)
+                        args.extend([*rpc_args, "--backend", image_devices(probe.stdout, bridges)])
+                    if cancelled.is_set():
+                        return
+                    child=subprocess.Popen(args,cwd=runtime,
+                        stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,encoding="utf-8",errors="replace",creationflags=FLAGS)
+                    try:
+                        if cancelled.is_set(): child.terminate();return
+                        if not omni:
+                            json.dump(dict(dir=str(directory),mode=model["id"],prompt=text,out=str(out)),child.stdin)
+                        child.stdin.close()
+                        last=""
+                        for line in child.stdout:
+                            last=line.strip()
+                            events.put(("status",last))
+                        if child.wait() or not out.is_file(): raise ValueError(last or "이미지 생성 실패")
+                        if not cancelled.is_set(): events.put(("image",(text,out)))
+                    finally:
+                        if child.poll() is None:child.terminate()
+                        if cancelled.is_set():out.unlink(missing_ok=True)
             work(draw)
         elif not recording:
             try:

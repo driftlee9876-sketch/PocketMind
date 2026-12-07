@@ -1,4 +1,5 @@
 """Run a PC GGUF with paired PocketMind GPU donors over the private network."""
+import contextlib
 import ipaddress
 import json
 from pathlib import Path
@@ -51,6 +52,7 @@ def open_host(root, bundle, executable, model, loaded_model):
         status.set(str(exc))
         return window
     listing = tk.Listbox(frame, selectmode="extended", exportselection=False, height=4)
+    ttk.Label(frame, text="Ctrl을 누른 채 갤탭과 아이폰을 선택하면 PC와 함께 한 모델을 실행해요.").pack(anchor="w")
     listing.pack(fill="x")
     invite = tk.StringVar()
     ttk.Entry(frame,textvariable=invite).pack(fill="x")
@@ -129,7 +131,7 @@ def open_host(root, bundle, executable, model, loaded_model):
     def selected(optional=False):
         result = [peers[peer_keys[i]][1] for i in listing.curselection()]
         if not result and not optional:
-            raise ValueError("목록에서 갤탭을 선택하세요.")
+            raise ValueError("목록에서 연산을 제공할 기기를 선택하세요.")
         return result
 
     def pair():
@@ -183,6 +185,25 @@ def open_host(root, bundle, executable, model, loaded_model):
                 notices.put(("ended",None))
         threading.Thread(target=run).start()
 
+    def group_image():
+        if active:
+            raise ValueError("채팅 모델을 중지하고 이미지 생성에 사용할 GPU를 선택하세요.")
+        donors = selected()
+        if len(donors) > 2:
+            raise ValueError("이미지 생성에는 보조 기기를 최대 두 대까지 선택하세요.")
+
+        @contextlib.contextmanager
+        def bridges():
+            try:
+                endpoints = transport.call("bridges", Endpoints=donors)["bridges"]
+                if len(endpoints) != len(donors) or len(set(endpoints)) != len(donors):
+                    raise ValueError("선택한 기기의 전용 GPU 연결을 모두 열 수 없어요.")
+                yield endpoints
+            finally:
+                transport.call("stop")
+
+        desktop.media("image", image_group=bridges)
+
     def guard(fn):
         def clicked():
             try:
@@ -191,7 +212,8 @@ def open_host(root, bundle, executable, model, loaded_model):
                 status.set(str(exc))
         return clicked
     for title, fn in [("주변 GPU 찾기",browse),("원격 초대 추가",add_remote),("선택한 기기와 페어링",pair),
-                      ("상대 코드 입력 · 연결",lambda:vote(True)),("거절",lambda:vote(False)),("모델 시작 / 중지",start)]:
+                      ("상대 코드 입력 · 연결",lambda:vote(True)),("거절",lambda:vote(False)),("모델 시작 / 중지",start),
+                      ("선택한 GPU로 Qwen 이미지 생성",group_image)]:
         ttk.Button(frame,text=title,command=guard(fn)).pack(fill="x")
     def toggle_setup():
         if frame.winfo_manager():

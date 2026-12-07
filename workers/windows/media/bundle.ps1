@@ -4,7 +4,22 @@ New-Item -ItemType Directory -Force $runtime | Out-Null
 Copy-Item (Get-Command node.exe).Source "$runtime/node.exe"
 $nodeVersion = node --version
 Invoke-WebRequest "https://raw.githubusercontent.com/nodejs/node/$nodeVersion/LICENSE" -OutFile "$runtime/NODE-LICENSE.txt"
-Copy-Item src/media/catalog.json, workers/windows/media/render.cjs $runtime
+Copy-Item src/media/catalog.json, workers/windows/media/render.cjs, workers/windows/media/qwen-image.json $runtime
+$llama = (Resolve-Path build/image-llama/ggml).Path
+python workers/windows/media/prepare_image_rpc.py $llama
+if ($LASTEXITCODE) { throw 'Incompatible image RPC wire format' }
+cmake -S build/image-engine -B build/image-bin "-DSD_GGML_SOURCE_DIR=$llama" -DSD_USE_UPSTREAM_GGML=ON -DSD_RPC=ON -DGGML_RPC_RDMA=OFF -DSD_VULKAN=ON -DGGML_NATIVE=OFF -DSD_WEBP=OFF -DSD_WEBM=OFF -DGGML_OPENMP=OFF
+if ($LASTEXITCODE) { throw 'Image engine configuration failed' }
+cmake --build build/image-bin --config Release --target sd-cli --parallel 2
+if ($LASTEXITCODE) { throw 'Image engine build failed' }
+$sdCli = @(Get-ChildItem build/image-bin -Recurse -Filter sd-cli.exe)
+if ($sdCli.Count -ne 1) { throw 'Missing image runtime' }
+New-Item -ItemType Directory -Force "$runtime/sd" | Out-Null
+Copy-Item $sdCli[0].FullName "$runtime/sd/"
+Copy-Item build/image-engine/LICENSE "$runtime/sd/LICENSE.txt"
+Copy-Item build/image-llama/LICENSE "$runtime/sd/ggml-LICENSE.txt"
+& "$runtime/sd/sd-cli.exe" --help
+if ($LASTEXITCODE) { throw 'Image runtime failed to start' }
 npm install --prefix $runtime --omit=dev --ignore-scripts --no-audit --no-fund onnxruntime-node@1.24.3 fast-png@6.2.0
 if ($LASTEXITCODE) {throw "Could not install image runtime"}
 $bin = "$runtime/node_modules/onnxruntime-node/bin/napi-v6"

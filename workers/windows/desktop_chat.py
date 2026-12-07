@@ -176,7 +176,7 @@ class DesktopChat:
             except (OSError,UnicodeError) as error:
                 self.status.set(str(error))
 
-    def media(self,kind):
+    def media(self,kind,image_group=None):
         from desktop_media import open_media
         if self.task:return
         if kind=="voice" and not self.session():
@@ -199,7 +199,7 @@ class DesktopChat:
                     self.voice_task=None
                     task.stop()
             return cancel
-        try:open_media(self.frame,self.bundle,self.path.parent,kind,image,voice)
+        try:open_media(self.frame,self.bundle,self.path.parent,kind,image,voice,image_group)
         except (OSError,ValueError) as e:self.status.set(str(e))
 
     def copy(self):
