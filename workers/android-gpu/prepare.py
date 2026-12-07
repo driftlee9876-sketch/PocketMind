@@ -6,7 +6,7 @@ import sys
 target = pathlib.Path(sys.argv[1]) / "ggml/src/ggml-rpc/transport.cpp"
 original = target.read_bytes()
 blob_hash = hashlib.sha1(b"blob " + str(len(original)).encode() + b"\0" + original).hexdigest()
-if blob_hash != "c7d9f532117c68a8994e7f7d5d5d733993db139c":
+if blob_hash != "1fb17482eaf0eeff9ca93fff5ef013ea7b54c11f":
     raise SystemExit("Unexpected ggml transport revision")
 source = original.decode()
 start = source.index("socket_ptr socket_t::accept()")

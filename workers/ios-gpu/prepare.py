@@ -14,7 +14,7 @@ def checked(name, expected):
 
 header, original = checked("transport.h", "59b8845c00fcfed5b4af82285d080354ebc92ddc")
 header.write_text(original.replace("    ~socket_t();", "    ~socket_t();\n    static socket_ptr adopt_paired(int fd);"))
-source, original = checked("transport.cpp", "c7d9f532117c68a8994e7f7d5d5d733993db139c")
+source, original = checked("transport.cpp", "1fb17482eaf0eeff9ca93fff5ef013ea7b54c11f")
 a = original.index("socket_ptr socket_t::accept()")
 b = original.index("#ifdef _WIN32\nstatic std::mutex g_rpc_transport_mu;", a)
 source.write_text(original[:a] + """
@@ -23,7 +23,7 @@ socket_ptr socket_t::accept() { return nullptr; }
 socket_ptr socket_t::create_server(const char *, int) { return nullptr; }
 socket_ptr socket_t::connect(const char *, int) { return nullptr; }
 """ + original[b:])
-source, original = checked("ggml-rpc.cpp", "dbd7dd4677092a8b68f9f24fa60168393d950e37")
+source, original = checked("ggml-rpc.cpp", "fe1a60268fd82fb9ce1c6658669b13b6df2cd77b")
 # The portable function is defined in this translation unit. Link Metal in the final framework.
 inc = pathlib.Path(__file__).with_name("backend.inc").read_text()
 source.write_text('#include "ggml-metal.h"\n' + original + '\n' + inc)

@@ -69,12 +69,21 @@ def allocated_device(line, devices, peers):
     return match[1] if match[1] in devices else None
 
 
+QWEN4_FILENAME = "Qwen4-35B-A3B-Abliterated-Q4_K_M.gguf"
+QWEN4_REVISION = "b13be97ab5f75efe51876961f872145c1dedf19b"
+
+
 def model_command(executable, model, port, key_file, devices, peers):
     # Level 4 includes layer and per-device allocation events needed to confirm readiness.
     args = [str(executable), *rpc_options(peers), "-lv", "4", "-m", str(model), "--host", LOOPBACK, "--port", str(port),
             "--api-key-file", str(key_file), "--alias", "pocketmind-wired", "--ctx-size", "4096",
             "--n-gpu-layers", "99", "--device", ",".join(devices)]
-    if peers:
+    if Path(model).name == QWEN4_FILENAME:
+        # Let llama.cpp fit layers and expert tensors to heterogeneous free memory.
+        idx = args.index("--n-gpu-layers")
+        del args[idx:idx + 2]
+        args.extend(["--fit", "on", "--split-mode", "layer"])
+    elif peers:
         args.extend(["--split-mode", "layer",
                      "--tensor-split", ",".join(["1"] * len(devices))])
     return args
@@ -359,6 +368,13 @@ def main():
                     otp.set("")
                 nearby_text.set("내 코드 · "+pending["code"]+"   상대 기기 코드를 입력하세요." if pending else f"주변 PocketMind · {count}대")
             elif kind=="nearby_error": nearby_text.set(value)
+            elif kind == "qwen_progress":
+                status.set(value)
+            elif kind == "qwen_finished":
+                download_button.configure(state="normal")
+                if value:
+                    for_row[2].set(value)
+                    status.set("Qwen4 모델 선택 완료")
             elif kind == "ready":
                 pairing = value
                 status.set("PocketMind 모델 선택 → 유선 GPU 연결 → " + pairing.code)
@@ -389,7 +405,7 @@ def main():
             wifi_window.lift()
             return
         wifi_window = open_host(root,bundle,for_row[1].get(),for_row[2].get(),loaded_model)
-    ttk.Button(form,text="Wi-Fi로 갤탭 GPU 사용 · PC에서 대화", command=host_wifi).grid(row=10,column=0,columnspan=3,sticky="ew")
+    ttk.Button(form,text="Wi-Fi GPU 그룹 · PC에서 대화", command=host_wifi).grid(row=10,column=0,columnspan=3,sticky="ew")
     from nearby import presence
     from wifi_offer import Transport
     nearby_pending=None
@@ -405,9 +421,37 @@ def main():
             except ValueError as exc:
                 nearby_text.set(str(exc))
     ttk.Button(form,text="상대 코드 입력 · 연결",command=accept_nearby).grid(row=12,column=1)
+    download_stop = threading.Event()
+
+    def download_qwen():
+        from desktop_media import download, model_folder
+        directory = filedialog.askdirectory(parent=root, title="Qwen4를 저장할 폴더 선택 · 36.01 GB")
+        if not directory:
+            return
+        download_button.configure(state="disabled")
+        status.set("Qwen4 파일 확인 중…")
+        source = "https://huggingface.co/BoldingBuilds/Qwen4-35B-A3B-Abliterated-GGUF"
+        spec = {"id": "qwen4-35b", "revision": QWEN4_REVISION, "source": source,
+                "files": [{"path": QWEN4_FILENAME, "remote": QWEN4_FILENAME, "bytes": 36007915136,
+                           "sha256": "d6705c2117a2f21dc7e682e2111328e194247a83dc3098b8027fb3b561d6c4c3"}]}
+
+        def receive():
+            path = None
+            try:
+                download(Path(directory), spec, download_stop, lambda msg: events.put(("qwen_progress", msg)))
+                if not download_stop.is_set():
+                    path = str(model_folder(Path(directory), spec) / QWEN4_FILENAME)
+            except Exception as exc:
+                events.put(("error", str(exc)))
+            finally:
+                events.put(("qwen_finished", path))
+        threading.Thread(target=receive, daemon=True).start()
+
+    download_button = ttk.Button(form, text="Qwen4 35B A3B Abliterated 다운로드", command=download_qwen)
+    download_button.grid(row=13, column=0, columnspan=3, sticky="ew")
     presence_stop=threading.Event()
     threading.Thread(target=presence,args=(bundle,events,presence_stop),daemon=True).start()
-    root.protocol("WM_DELETE_WINDOW", lambda: (presence_stop.set(), stopped.set(), root.destroy()))
+    root.protocol("WM_DELETE_WINDOW", lambda: (download_stop.set(), presence_stop.set(), stopped.set(), root.destroy()))
     poll()
     root.mainloop()
 

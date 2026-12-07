@@ -1,5 +1,5 @@
 // src/aiModelsAndPlugins.ts
-// 22종 GGUF AI 모델 카탈로그 (초경량 무검열 모델 포함) + 60종 자율·수동 실행 플러그인 엔진
+// GGUF AI 모델 카탈로그 (초경량 무검열 모델 포함) + 60종 자율·수동 실행 플러그인 엔진
 
 export type ModelSpecialty =
   | 'general'
@@ -456,6 +456,24 @@ export const AI_MODEL_CATALOG: AIModelSpec[] = [
     downloadUrl:
       'https://huggingface.co/bartowski/Dolphin3.0-R1-Mistral-24B-GGUF/resolve/main/Dolphin3.0-R1-Mistral-24B-Q4_K_M.gguf',
     nCtx: 8192,
+  },
+  {
+    id: 'qwen4-35b-a3b-abliterated',
+    name: 'Qwen4 35B A3B Abliterated',
+    shortName: 'Qwen4 35B A3B Abliterated',
+    family: 'Qwen4',
+    params: '35B-A3B',
+    quant: 'Q4_K_M',
+    sizeGB: 36.01,
+    minRamGB: 48,
+    tier: 'high',
+    specialtyRoles: ['general', 'reasoning', 'uncensored'],
+    uncensored: true,
+    tags: ['MoE', 'Abliterated', 'GPU 그룹'],
+    description: '텍스트용 GGUF · 36 GB. 모델을 저장한 호스트에서 Wi-Fi GPU 그룹으로 실행하세요.',
+    filename: 'Qwen4-35B-A3B-Abliterated-Q4_K_M.gguf',
+    downloadUrl: 'https://huggingface.co/BoldingBuilds/Qwen4-35B-A3B-Abliterated-GGUF/resolve/b13be97ab5f75efe51876961f872145c1dedf19b/Qwen4-35B-A3B-Abliterated-Q4_K_M.gguf',
+    nCtx: 4096,
   },
 ];
 

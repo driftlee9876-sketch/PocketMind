@@ -1,6 +1,9 @@
 name: Build PocketMind Wired for Windows
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [ feat/pocketmind-internet-gpu ]
+    paths: ['workers/windows/**', '.github/workflows/windows-wired.yml']
   push:
     branches: [ feat/pocketmind-foundation, feat/iphone-windows-gpu-host, feat/pocketmind-internet-gpu ]
     paths: [ 'workers/windows/**', 'src/media/**', 'workers/wifi/**', '.github/workflows/windows-wired.yml' ]
@@ -25,18 +28,40 @@ jobs:
           python -c "import sounddevice; assert sounddevice.get_portaudio_version()[0] > 0"
           $files = pyi-archive_viewer -l dist/PocketMind-Wired.exe | Out-String
           if ($LASTEXITCODE -or $files -notmatch 'portaudio.*\.dll') { throw "Microphone runtime is missing from the executable" }
+      - uses: actions/checkout@v4
+        with:
+          repository: leejet/stable-diffusion.cpp
+          ref: da1c031c0b1b0d3c4ee1a8fdfaa124be8eb8c723
+          path: build/image-engine
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          ref: 6606b17dd38199a6320ea788536ab14007ebe60c
+          path: build/image-llama
+          persist-credentials: false
+      - name: Install Vulkan build tools
+        shell: pwsh
+        run: |
+          $version = '1.4.328.1'
+          $installer = Join-Path $env:RUNNER_TEMP 'vulkan-sdk.exe'
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/$version/windows/vulkansdk-windows-X64-$version.exe" -OutFile $installer
+          $result = Start-Process $installer -ArgumentList '--accept-licenses --default-answer --confirm-command install' -Wait -PassThru
+          if ($result.ExitCode) { throw 'Vulkan SDK installation failed' }
+          "VULKAN_SDK=C:\VulkanSDK\$version" >> $env:GITHUB_ENV
+          "C:\VulkanSDK\$version\Bin" >> $env:GITHUB_PATH
       - name: Bundle image and voice engines
         shell: pwsh
         run: ./workers/windows/media/bundle.ps1
       - name: Bundle matching Vulkan and RPC inference runtime
         shell: pwsh
         run: |
-          $tag = "b12651"
+          $tag = "b13043"
           $filename = "llama-$tag-bin-win-vulkan-x64.zip"
           $url = "https://github.com/ggml-org/llama.cpp/releases/download/$tag/$filename"
           $archive = Join-Path $env:RUNNER_TEMP $filename
           Invoke-WebRequest -Uri $url -OutFile $archive
-          if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne "E58FA9A137D8046C69334005AD6FB3E904DDC7E56F2A61AD1B844335826EF3F4") { throw "Unexpected llama.cpp artifact" }
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne "D5A066FC096A97DA4E26A37050BDCDAA18404F596DC59D147A771DB0BE13FC87") { throw "Unexpected llama.cpp artifact" }
           $expanded = Join-Path $env:RUNNER_TEMP "pocketmind-llama"
           Expand-Archive -LiteralPath $archive -DestinationPath $expanded
           $server = @(Get-ChildItem $expanded -Recurse -File -Filter llama-server.exe)
@@ -46,7 +71,7 @@ jobs:
           if (!(Test-Path dist/runtime/ggml-rpc.dll) -or !(Test-Path dist/runtime/ggml-vulkan.dll)) { throw "Missing GPU or RPC backend" }
           $usage = & ./dist/runtime/llama-server.exe --help 2>&1 | Out-String
           if ($LASTEXITCODE -ne 0 -or $usage -notmatch '--rpc' -or $usage -notmatch '--tensor-split') { throw "Inference runtime failed its startup check" }
-          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ggml-org/llama.cpp/f5e6915c28f10330885fcb9243a93ae98d3115ab/LICENSE" -OutFile dist/runtime/llama-LICENSE.txt
+          Invoke-WebRequest -Uri "https://raw.githubusercontent.com/ggml-org/llama.cpp/6606b17dd38199a6320ea788536ab14007ebe60c/LICENSE" -OutFile dist/runtime/llama-LICENSE.txt
       - name: Verify model sharding and inference on two local CPU-backed RPC peers
         shell: pwsh
         run: |

@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ggml-org/llama.cpp
-          ref: a8f8294c45076538f4509754e4c79fc51a1a486b
+          ref: 6606b17dd38199a6320ea788536ab14007ebe60c
           path: build/vendor
       - name: Prepare 21 routed interface addresses
         run: |

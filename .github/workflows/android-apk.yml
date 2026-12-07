@@ -7,6 +7,9 @@ on:
         description: Sign with the production keystore
         default: false
         type: boolean
+  pull_request:
+    branches: [ feat/pocketmind-internet-gpu ]
+    paths: ['workers/android-gpu/**', 'android/**', 'src/**', '.github/workflows/android-apk.yml']
   push:
     branches:
       - feat/pocketmind-foundation
@@ -44,12 +47,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/build/wired
-          key: android-usb-gpu-a8f8294c45-${{ hashFiles('workers/android-gpu/*', '.github/workflows/android-apk.yml') }}
+          key: android-usb-gpu-6606b17dd3-${{ hashFiles('workers/android-gpu/*', '.github/workflows/android-apk.yml') }}
       - uses: actions/checkout@v4
         if: steps.gpu-cache.outputs.cache-hit != 'true'
         with:
           repository: ggml-org/llama.cpp
-          ref: a8f8294c45076538f4509754e4c79fc51a1a486b
+          ref: 6606b17dd38199a6320ea788536ab14007ebe60c
           path: build/pocketmind-llama
           persist-credentials: false
       - uses: actions/checkout@v4
