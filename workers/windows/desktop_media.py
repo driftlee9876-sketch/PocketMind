@@ -118,9 +118,17 @@ def image_devices(listing, bridges):
         raise ValueError("선택한 GPU를 모두 찾지 못했어요. 양쪽 기기의 GPU 제공 상태를 확인하세요.")
     # The same ordered bridges are registered by the renderer and the probe.
     # Pin each pipeline stage explicitly so that every selected device does work.
-    assignments = ["diffusion=" + local, "te=" + remote[bridges[0]]]
-    assignments.append("vae=" + (remote[bridges[1]] if len(bridges) == 2 else local))
+    diffusion = "&".join([local] + [remote[address] for address in bridges[2:]])
+    assignments = ["diffusion=" + diffusion, "te=" + remote[bridges[0]]]
+    assignments.append("vae=" + (remote[bridges[1]] if len(bridges) >= 2 else local))
     return ",".join(assignments)
+
+
+def omni_command(runtime, directory, prompt, out):
+    return [str(runtime / "sd" / "sd-cli.exe"), "--diffusion-model", str(directory / "diffusion.safetensors"),
+                         "--llm", str(directory / "encoder.gguf"), "--vae", str(directory / "vae.safetensors"),
+                         "-p", prompt, "-n", " ", "--steps", "35", "--cfg-scale", "5", "--sampling-method", "euler",
+                         "--offload-to-cpu", "-W", "768", "-H", "768", "-o", str(out)]
 
 
 def open_media(parent,bundle,base,kind,on_image,on_voice,image_group=None):
@@ -225,10 +233,7 @@ def open_media(parent,bundle,base,kind,on_image,on_voice,image_group=None):
             def draw():
                 nonlocal child
                 omni = model["id"] == "qwen-image-21-omni"
-                args = ([str(runtime / "sd" / "sd-cli.exe"), "--diffusion-model", str(directory / "diffusion.safetensors"),
-                         "--llm", str(directory / "encoder.gguf"), "--vae", str(directory / "vae.safetensors"),
-                         "-p", text, "-n", " ", "--steps", "35", "--cfg-scale", "5", "--sampling-method", "euler",
-                         "--offload-to-cpu", "-W", "768", "-H", "768", "-o", str(out)]
+                args = (omni_command(runtime, directory, text, out)
                         if omni else [str(runtime/"node.exe"),str(runtime/"render.cjs")])
                 with image_group() if image_group else contextlib.nullcontext([]) as bridges:
                     if bridges:

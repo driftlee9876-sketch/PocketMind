@@ -84,6 +84,7 @@ type challenge struct {
 	vote      chan bool
 }
 type Engine struct {
+	control               *controlHost
 	group                 groupKey
 	nearby                net.Listener
 	attached              Backend
@@ -468,6 +469,13 @@ func (e *Engine) accept(gen uint64, c *tls.Conn, backend Backend) {
 		}
 		return
 	}
+	if op[0] == 'C' {
+		e.receiveControl(c, peer)
+		return
+	}
+	if backend == nil {
+		return
+	}
 	if op[0] == 'G' {
 		e.mu.Lock()
 		key := e.group
@@ -596,6 +604,7 @@ func (e *Engine) serveBridge(l net.Listener, p Endpoint, gen uint64) {
 
 // Commands are supplied only by the platform UI, never by network clients.
 type Request struct {
+	RequestID                          uint64
 	Op, Dir, Challenge, Backend, Value string
 	Accept                             bool
 	Endpoints                          []Endpoint
@@ -606,6 +615,30 @@ func (e *Engine) Command(q Request) (map[string]any, error) {
 	switch q.Op {
 	case "status":
 		return e.snapshot(), nil
+	case "controlOn":
+		e.enableControl(q.Accept)
+	case "controlOff":
+		e.mu.Lock()
+		if e.control != nil {
+			e.control.cancel()
+			e.control = nil
+		}
+		e.mu.Unlock()
+	case "controlPoll":
+		return e.controlPoll()
+	case "controlReply":
+		e.mu.Lock()
+		if e.control != nil {
+			if m := e.control.pending[q.RequestID]; m != nil {
+				select {
+				case m.response <- q.Value:
+				default:
+				}
+			}
+		}
+		e.mu.Unlock()
+	case "control":
+		return e.requestControl(q)
 	case "unpresence":
 		e.mu.Lock()
 		if e.nearby != nil {

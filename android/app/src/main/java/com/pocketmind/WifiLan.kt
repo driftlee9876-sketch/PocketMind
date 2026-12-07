@@ -234,6 +234,14 @@ internal class WifiLan(private val context: ReactApplicationContext, private val
                 }
                 "attach" -> {check(context.lifecycleState==LifecycleState.RESUMED);WifiCore.call("attach",JSONObject().put("Backend","android").put("Value",gpu.status()));autoGpu=true}
                 "enter" -> WifiCore.call("enter",JSONObject().put("Challenge",q.getString("id")).put("Value",q.getString("code")))
+                "control" -> {
+                    val fields = JSONObject().put("Endpoint",endpoint(q.getString("id"))).put("Value",q.getString("body"))
+                    Thread {
+                        try { promise.resolve(WifiCore.call("control", fields).toString()) }
+                        catch (e:Exception) { promise.reject("REMOTE_HOST",e.message,e) }
+                    }.start()
+                    return@post
+                }
                 "pair" -> WifiCore.call("pair",JSONObject().put("Endpoint",endpoint(q.getString("id"))))
                 "vote" -> WifiCore.call("vote",JSONObject().put("Challenge",q.getString("id")).put("Accept",q.getBoolean("accept")))
                 "stop" -> {enabled=false;endPresence();endBrowse();stopOffer();WifiCore.call("stop");issue=""}

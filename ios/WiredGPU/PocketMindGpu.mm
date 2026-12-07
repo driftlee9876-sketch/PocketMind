@@ -540,6 +540,15 @@ RCT_EXPORT_METHOD(wifiGpu:(NSString *)json resolver:(RCTPromiseResolveBlock)reso
     }
     _remote[parts[2]]=@{@"ID":parts[2],@"IP":parts[1],@"Port":@47832,@"Mesh":@YES,@"name":parts[1],@"platform":@"Tailscale"};
     [[NSUserDefaults standardUserDefaults] setObject:_remote forKey:@"PocketMindMeshHosts"];
+  } else if ([op isEqual:@"control"]) {
+    NSDictionary *endpoint=[self endpoint:q[@"id"]];
+    if (!endpoint) {reject(@"GPU",@"Windows 주 기기를 다시 검색하세요.",nil);return;}
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+      NSDictionary *reply=wifiCall(@{@"Op":@"control",@"Endpoint":endpoint,@"Value":q[@"body"] ?: @""});
+      if (reply[@"error"]) {reject(@"REMOTE_HOST",reply[@"error"],nil);return;}
+      NSData *data=[NSJSONSerialization dataWithJSONObject:reply options:0 error:nullptr];
+      resolve([[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding]);
+    });return;
   } else if ([op isEqual:@"pair"]) {
     NSDictionary *endpoint=[self endpoint:q[@"id"]];
     if (!endpoint) {reject(@"GPU",@"기기를 다시 검색하세요.",nil);return;}
