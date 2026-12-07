@@ -1996,7 +1996,7 @@ function PocketMindChatGPTScreen() {
               </View>
               {(Platform.OS === 'android' || gpuPeer) && <TouchableOpacity accessibilityRole="button" style={styles.pickerRow}
                 onPress={()=>{setModelPickerOpen(false);setWifiOpen(true);}}>
-                <View style={{flex:1}}><Text style={styles.pickerModelName}>Wi-Fi GPU 연결</Text>
+                <View style={{flex:1}}><Text style={styles.pickerModelName}>Wi-Fi GPU · Windows 원격 제어</Text>
                 <Text style={styles.pickerModelMeta}>{wiredSession?.wifi ? wiredSession.device : '같은 Wi-Fi에서 승인한 기기와 연산'}</Text></View>
                 <Text style={styles.modelRowArrow}>›</Text></TouchableOpacity>}
               {(Platform.OS === 'android' || gpuPeer) && <TouchableOpacity accessibilityRole="button"

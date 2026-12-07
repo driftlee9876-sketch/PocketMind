@@ -2,12 +2,14 @@
 import contextlib
 import ipaddress
 import json
+import os
 from pathlib import Path
 import queue
 import re
 import socket
 import threading
 from desktop_chat import DesktopChat
+from remote_host import RemoteHost
 
 from wifi_offer import Transport, interfaces
 
@@ -23,7 +25,7 @@ def mesh_peer(invite, local):
     return dict(local, IP=parts[1], ID=parts[2], Port=47832)
 
 
-def open_host(root, bundle, executable, model, loaded_model):
+def open_host(root, bundle, executable, model, loaded_model, chat_spec):
     import tkinter as tk
     from tkinter import filedialog, ttk
     from zeroconf import IPVersion, ServiceBrowser, ServiceListener, Zeroconf
@@ -40,6 +42,13 @@ def open_host(root, bundle, executable, model, loaded_model):
     notices = queue.Queue()
     peers = {}
     peer_keys = []
+    base = Path(os.environ.get("LOCALAPPDATA",str(Path.home()))) / "PocketMind"
+    saved_group = base / "host-gpu-group.json"
+    try:
+        preferred = json.loads(saved_group.read_text(encoding="utf-8"))
+    except (ValueError,OSError):
+        preferred = []
+    remote_ids = []
     session = None
     active = False
     closed = False
@@ -73,7 +82,7 @@ def open_host(root, bundle, executable, model, loaded_model):
             if group:
                 name = ("내 그룹" if group==state["group"] else "주변 그룹")+" "+group[:6]+" · "+name
             listing.insert("end",f"{name} · {endpoint.get('IP','인터넷')} · " + ("승인됨" if endpoint["ID"] in trusted or (state["group"] and state["group"]==endpoint.get("Group")) else "처음 연결"))
-            if key in chosen:
+            if key in chosen or endpoint["ID"] in preferred:
                 listing.selection_set(i)
 
     def stop_browse():
@@ -151,12 +160,13 @@ def open_host(root, bundle, executable, model, loaded_model):
                 transport.call("vote",Challenge=pending["id"],Accept=False)
             otp.set("")
 
-    def start():
+    def start(donors=None):
         nonlocal active,model
         if active:
             stopped.set()
             return
-        donors = selected(optional=True)
+        if donors is None:
+            donors = selected(optional=True)
         if not Path(model).is_file():
             model = filedialog.askopenfilename(parent=window,filetypes=[("GGUF","*.gguf")])
         if not model:
@@ -189,9 +199,9 @@ def open_host(root, bundle, executable, model, loaded_model):
         if active:
             raise ValueError("채팅 모델을 중지하고 이미지 생성에 사용할 GPU를 선택하세요.")
         donors = selected()
-        if len(donors) > 2:
-            raise ValueError("이미지 생성에는 보조 기기를 최대 두 대까지 선택하세요.")
+        desktop.media("image", image_group=group_bridges(donors))
 
+    def group_bridges(donors):
         @contextlib.contextmanager
         def bridges():
             try:
@@ -202,7 +212,35 @@ def open_host(root, bundle, executable, model, loaded_model):
             finally:
                 transport.call("stop")
 
-        desktop.media("image", image_group=bridges)
+        return bridges
+
+    def prepare_remote(action, cached, attempted):
+        nonlocal model
+        if action == "chat" and session:
+            return session,None,False
+        if active:
+            if action=="image" and not stopped.is_set():
+                stopped.set()
+            return None,None,True
+        if action=="chat" and attempted:
+            raise ValueError(status.get() or "주 PC가 모델을 시작하지 못했어요.")
+        available = {p["ID"]:p for _,p in peers.values()}
+        if any(key not in available for key in remote_ids):
+            raise ValueError("저장된 GPU 그룹의 모든 기기에서 PocketMind를 열어 주세요.")
+        donors = [available[key] for key in remote_ids]
+        if action=="image":
+            return None,group_bridges(donors) if donors else None,False
+        if not Path(model).is_file():
+            if not cached.is_file():
+                raise ValueError("주 PC에 채팅 모델을 먼저 받거나 PC에서 GGUF를 선택하세요.")
+            model=str(cached)
+        start(donors)
+        return None,None,True
+
+    def save_selection(_):
+        nonlocal preferred
+        preferred=[p["ID"] for p in selected(optional=True)]
+    listing.bind("<<ListboxSelect>>",save_selection)
 
     def guard(fn):
         def clicked():
@@ -226,6 +264,36 @@ def open_host(root, bundle, executable, model, loaded_model):
     ttk.Label(toolbar,textvariable=status,wraplength=450).pack(side="left")
     window.geometry("760x760")
     desktop=DesktopChat(window,lambda:session,status,bundle)
+    remote = RemoteHost(base,bundle,transport,chat_spec,prepare_remote,lambda: bool(desktop.task))
+    remote_label=tk.StringVar(value="모바일 원격 제어 켜기")
+    internet=tk.BooleanVar(value=False)
+    def toggle_remote():
+        nonlocal remote_ids
+        if not remote.enabled:
+            remote_ids=list(preferred)
+            tmp=saved_group.with_suffix(".tmp")
+            tmp.write_text(json.dumps(remote_ids),encoding="utf-8")
+            tmp.replace(saved_group)
+        remote.toggle(internet.get())
+        remote_label.set("모바일 원격 제어 끄기" if remote.enabled else "모바일 원격 제어 켜기")
+        status.set(f"원격 제어 켜짐 · 주 PC + 보조 {len(remote_ids)}대" if remote.enabled else "원격 제어 꺼짐")
+    def copy_control():
+        if not remote.invite:
+            raise ValueError("다른 네트워크 허용을 선택하고 원격 제어를 켠 뒤 중계 연결을 기다려 주세요.")
+        root.clipboard_clear();root.clipboard_append(remote.invite);status.set("모바일용 주 PC 초대를 복사했어요.")
+    panel=ttk.Frame(window)
+    panel.pack(before=desktop.frame,fill="x")
+    ttk.Checkbutton(panel,text="다른 네트워크 허용",variable=internet).pack(side="left")
+    ttk.Button(panel,textvariable=remote_label,command=guard(toggle_remote)).pack(side="left")
+    ttk.Button(panel,text="주 PC 초대 복사",command=guard(copy_control)).pack(side="left")
+    def show_jobs():
+        view=tk.Toplevel(window);view.title("주 PC 원격 작업")
+        box=tk.Text(view,wrap="word");box.pack(fill="both",expand=True)
+        for row in remote.jobs.overview():
+            result=remote.jobs.db.execute("SELECT prompt,result,image FROM jobs WHERE id=?",(row["id"],)).fetchone()
+            box.insert("end",f"#{row['id']} · {row['state']} · {row['action']}\n{result['prompt']}\n{result['result']}\n{result['image']}\n\n")
+        box.configure(state="disabled")
+    ttk.Button(panel,text="원격 작업 기록",command=show_jobs).pack(side="left")
     selector.bind("<<ComboboxSelected>>",lambda _:guard(browse)())
     last_trust = set()
     def poll():
@@ -254,6 +322,10 @@ def open_host(root, bundle, executable, model, loaded_model):
                 if desktop.task: desktop.task.stop()
                 if stopped.is_set():
                     status.set("모델 실행을 중지했어요.")
+        try:
+            remote.tick()
+        except (ValueError,OSError) as exc:
+            status.set(str(exc))
         state=transport.call("status")
         pending=state.get("pending")
         if pending:
@@ -270,6 +342,7 @@ def open_host(root, bundle, executable, model, loaded_model):
         nonlocal closed
         if event.widget==window and not closed:
             closed=True
+            remote.close()
             stopped.set()
             stop_browse()
             transport.call("stop")

@@ -47,3 +47,11 @@ Use matching builds on the three devices. On the Galaxy Tab and iPhone, enable *
 
 - **Qwen4 35B A3B Abliterated** — Download the 36.01 GB Q4_K_M GGUF with the button in the main Windows window before opening the group. Choose **모델 시작 / 중지** to load it. Windows checks the selected GPUs for actual model buffers before enabling chat. Model memory, context buffers and transfer time depend on the devices.
 - **Qwen-Image 2.1 Uncensored Omni** — Stop the chat model, select the two donors and press **선택한 GPU로 Qwen 이미지 생성**. Download the model bundle on the PC once. It includes the denoiser, text encoder and VAE (12.82 GB). In a three-device session the PC denoises, the first listed selected donor encodes the prompt and the second decodes the image. The model card specifies the Qwen research license for non-commercial research and evaluation.
+
+### Windows host with mobile controllers
+
+Open the GPU group on the main Windows PC. Pair the participating PCs, iPhones and tablets, select the donors, then enable **모바일 원격 제어 켜기**. A machine used only as a controller can stay out of the GPU selection. For access from another network, check **다른 네트워크 허용** before enabling control and use **주 PC 초대 복사**. Import the invite on the mobile Wi-Fi GPU screen and pair that mobile device directly with the host.
+
+On mobile open **Windows 주 PC 원격 제어**, select the paired host, and submit downloads, chat or image generation. The host can take six donors for a seven-device group. The first two image donors run the text encoder and VAE. Additional donors share diffusion layers with Windows. Keep donor apps in the foreground during computation.
+
+Remote downloads, job history and PNG files live under the host user's local PocketMind folder. The queue accepts commands from multiple controllers and runs them in order. Disconnecting a controller leaves its jobs on the PC. Every controller can inspect and cancel shared jobs. A Windows restart marks the interrupted job and retains queued jobs. Reopen the host window and enable remote control to resume. USB inference and local phone chats remain available.

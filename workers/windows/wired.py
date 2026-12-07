@@ -73,6 +73,13 @@ QWEN4_FILENAME = "Qwen4-35B-A3B-Abliterated-Q4_K_M.gguf"
 QWEN4_REVISION = "b13be97ab5f75efe51876961f872145c1dedf19b"
 
 
+def qwen4_spec():
+    source = "https://huggingface.co/BoldingBuilds/Qwen4-35B-A3B-Abliterated-GGUF"
+    return {"id": "qwen4-35b", "revision": QWEN4_REVISION, "source": source,
+                "files": [{"path": QWEN4_FILENAME, "remote": QWEN4_FILENAME, "bytes": 36007915136,
+                           "sha256": "d6705c2117a2f21dc7e682e2111328e194247a83dc3098b8027fb3b561d6c4c3"}]}
+
+
 def model_command(executable, model, port, key_file, devices, peers):
     # Level 4 includes layer and per-device allocation events needed to confirm readiness.
     args = [str(executable), *rpc_options(peers), "-lv", "4", "-m", str(model), "--host", LOOPBACK, "--port", str(port),
@@ -404,7 +411,7 @@ def main():
         if wifi_window and wifi_window.winfo_exists():
             wifi_window.lift()
             return
-        wifi_window = open_host(root,bundle,for_row[1].get(),for_row[2].get(),loaded_model)
+        wifi_window = open_host(root,bundle,for_row[1].get(),for_row[2].get(),loaded_model,qwen4_spec())
     ttk.Button(form,text="Wi-Fi GPU 그룹 · PC에서 대화", command=host_wifi).grid(row=10,column=0,columnspan=3,sticky="ew")
     from nearby import presence
     from wifi_offer import Transport
@@ -430,10 +437,7 @@ def main():
             return
         download_button.configure(state="disabled")
         status.set("Qwen4 파일 확인 중…")
-        source = "https://huggingface.co/BoldingBuilds/Qwen4-35B-A3B-Abliterated-GGUF"
-        spec = {"id": "qwen4-35b", "revision": QWEN4_REVISION, "source": source,
-                "files": [{"path": QWEN4_FILENAME, "remote": QWEN4_FILENAME, "bytes": 36007915136,
-                           "sha256": "d6705c2117a2f21dc7e682e2111328e194247a83dc3098b8027fb3b561d6c4c3"}]}
+        spec = qwen4_spec()
 
         def receive():
             path = None

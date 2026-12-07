@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {AppState, Modal, NativeModules, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {WindowsRemote} from './WindowsRemote';
 import {compareGpu,savedComparison} from './gpuComparison';
 import type {WiredSession} from './wiredInference';
 
@@ -159,12 +160,14 @@ export function WifiGpuPanel(props:Props) {
     <View style={s.overlay}><View style={s.card}><View style={s.header}><Text style={s.title}>Wi-Fi GPU</Text>
       {button('닫기',close)}</View><ScrollView keyboardShouldPersistTaps="handled">
       <Text style={s.detail}>{'이 기기에 설치한 모델을 주변 GPU와 나눠 실행하거나, 이 기기의 GPU를 제공할 수 있어요. 공유 중에는 앱을 열어 두세요.'}</Text>
+      <WindowsRemote peers={state.peers} trusted={state.trusted} visible={props.visible&&foreground}
+        pair={id=>{void action(async()=>{await command('pair',{id});});}}/>
       {button(remoteOpen?'원격 연결 안내 접기':'다른 Wi-Fi에서 연결',()=>setRemoteOpen(!remoteOpen))}
       {remoteOpen && <View style={s.group}>
         <Text style={s.detail}>보조 기기에서 원격 GPU 제공을 켠 후 초대를 복사해 모델이 있는 기기에 붙여넣으세요. 두 기기는 인터넷에 연결되어 있어야 해요.</Text>
         {state.internetOffering && !state.invitation && <Text style={s.detail}>중계 서버를 연결하고 초대를 준비하고 있어요…</Text>}
         {!state.offering && <>
-          <TextInput value={invite} onChangeText={setInvite} maxLength={128} autoCapitalize="none" autoCorrect={false} style={s.label} placeholderTextColor="#ABBAB0" placeholder="보조 기기의 초대 붙여넣기"/>
+          <TextInput value={invite} onChangeText={setInvite} maxLength={128} autoCapitalize="none" autoCorrect={false} style={s.label} placeholderTextColor="#ABBAB0" placeholder="Windows 주 PC 또는 보조 기기의 초대 붙여넣기"/>
           {button('원격 기기 추가',()=>action(async()=>{await command('import',{invite:invite.trim()});setInvite('');}),!invite.trim())}
         </>}
         {!state.offering && !pref && !props.session && button('원격 GPU 제공 시작',()=>action(()=>toggleOffer('internet')),!!busy)}
